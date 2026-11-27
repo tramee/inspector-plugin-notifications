@@ -1,0 +1,34 @@
+{
+  "id": "notifications",
+  "name": "Chat notifications",
+  "version": "1.0.0",
+  "api": 1,
+  "description": "Messages in Slack, Discord or Microsoft Teams when you are mentioned or assigned and when your files move on, plus a daily digest. Leads can link a team channel. Messages carry the document name and a link, never its content or comments.",
+  "author": "Inspector",
+  "default": "on",
+  "owner": null,
+  "python": "plugin.py",
+  "frontend": {"module": "static/main.js", "css": "static/main.css"},
+  "requires": [],
+  "settings": {
+    "digest_time": {"type": "string", "label": "Digest time", "default": "17:30",
+                    "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$", "help": "HH:MM, server time zone"},
+    "digest_weekends": {"type": "bool", "label": "Digest on Saturday and Sunday", "default": false},
+    "stale_days": {"type": "int", "label": "Leads: open reviews are late after (days)",
+                   "default": 5, "min": 1, "max": 60},
+    "mention_delay": {"type": "int", "label": "Wait before sending a mention (seconds)",
+                      "default": 60, "min": 0, "max": 3600,
+                      "help": "Mentions of the same person in the same file are grouped; none is sent if the file was opened in the meantime."}
+  },
+  "events": {
+    "channel.added": {"desc": "a webhook was linked", "x": {"owner": "str", "kind": "str"}},
+    "channel.removed": {"desc": "a webhook was unlinked", "x": {"owner": "str"}},
+    "channel.disabled": {"desc": "a webhook was turned off (gone = deleted on the chat side, failures = too many errors)",
+                         "x": {"why": "str", "fails": "int"}},
+    "test": {"desc": "test message sent from the account dialog or /team", "x": {"ok": "bool"}},
+    "queued": {"desc": "messages put in the outbox for a core event", "x": {"event": "str", "n": "int"}},
+    "sent": {"desc": "delivery round", "x": {"ok": "int", "failed": "int"}},
+    "digest": {"desc": "daily digest queued for a user", "x": {"channels": "int", "items": "int"}}
+  },
+  "client_events": {}
+}
