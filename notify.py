@@ -16,8 +16,8 @@ PERSONAL = {
     "mention": "Someone mentions me",
     "assigned": "A file is assigned to me",
     "version": "New version of a file I uploaded or review",
-    "completed": "Review of my file completed",
-    "reopened": "Review of my file reopened",
+    "completed": "Review of my file, or one I requested, completed",
+    "reopened": "Review of my file, or one I requested, reopened",
     "released": "My file released",
 }
 TEAM = {
@@ -342,6 +342,8 @@ def on_event(ev):
     people = CTX.docs.people(doc_id)
     owners = people["uploaders"]
     concerned = owners + ([people["assignee"]] if people["assignee"] else [])
+    # who asked for the review: the one who assigned it (the requester)
+    asked = owners + ([doc["assigned_by"]] if doc.get("assigned_by") else [])
     msg = None
     if event == "assignee.changed":
         if ev.get("assignee"):
@@ -361,12 +363,12 @@ def on_event(ev):
     elif event == "review.completed":
         _activity(ev, "completed")
         msg = {"title": f"{who} completed the review of {name}", "doc": doc_id, "color": "good"}
-        args = dict(users=owners, personal_event="completed",
+        args = dict(users=asked, personal_event="completed",
                     teams=_teams_of(concerned), team_event="completed")
     elif event == "review.reopened":
         _activity(ev, "reopened")
         msg = {"title": f"{who} reopened the review of {name}", "doc": doc_id, "color": "warn"}
-        args = dict(users=owners, personal_event="reopened")
+        args = dict(users=asked, personal_event="reopened")
     elif event == "document.released":
         _activity(ev, "released")
         msg = {"title": f"{who} released {name}", "doc": doc_id, "color": "good"}

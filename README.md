@@ -16,7 +16,9 @@ submodule at `plugins/notifications/`.
     Microsoft Teams Workflow ("Post to a channel when a webhook request is
     received"). The type is detected from the URL.
   - Pick the events: mentioned, assigned, new version, review completed,
-    reopened, released. You can also turn on the **daily digest**.
+    reopened, released. "Completed" and "reopened" reach the uploaders and
+    the person who requested the review (who assigned it). You can also turn
+    on the **daily digest**.
   - **Send test** checks the link.
   - Up to 5 channels per owner. The URL is shown masked; to change it, paste a
     new one.

@@ -167,6 +167,7 @@ def test_messages_for_core_events(plugin, mod, recv, as_role, users, team_id, up
     add(rev, recv.base + "/services/rev")
     add(rev2, recv.base + "/services/rev2")
     add(lead, recv.base + "/services/team", team=team_id)
+    add(lead, recv.base + "/services/lead")
     doc = upload_pdf(rev, "NOTIF-PLATE-1.pdf")
     # assigned by the lead to reviewer2
     r = lead.put(f"/api/documents/{doc['id']}/assignee", headers=H,
@@ -177,7 +178,8 @@ def test_messages_for_core_events(plugin, mod, recv, as_role, users, team_id, up
     assert recv.texts("/services/rev2") == [f"@{h['lead']['handle']} assigned NOTIF-PLATE-1.pdf to you"]
     assert recv.texts("/services/team") == [f"@{h['reviewer']['handle']} uploaded NOTIF-PLATE-1.pdf"]
     assert recv.texts("/services/rev") == []                 # own upload
-    # reviewer2 completes: the uploader and the team hear it, not reviewer2
+    # reviewer2 completes: the uploader, the requester (lead) and the team hear it,
+    # not reviewer2
     version = save_review(rev2, doc["id"])
     assert rev2.post(f"/api/documents/{doc['id']}/complete", headers=H,
                      json={"version": version}).status_code == 200
@@ -186,17 +188,20 @@ def test_messages_for_core_events(plugin, mod, recv, as_role, users, team_id, up
     done = f"@{h['reviewer2']['handle']} completed the review of NOTIF-PLATE-1.pdf"
     assert recv.texts("/services/rev") == [done]
     assert recv.texts("/services/team") == [done]
+    assert recv.texts("/services/lead") == [done]
     assert recv.texts("/services/rev2") == []
     # the link is the review's; Slack gets a button
     body = dict(recv.got)["/services/rev"]
     assert body["blocks"][1]["elements"][0]["url"] == f"https://insp.example/review/{doc['id']}"
-    # reopened: the uploader only (not the team)
+    # reopened: the uploader and the requester (not the team)
     assert rev2.post(f"/api/documents/{doc['id']}/reopen", headers=H,
                      json={"version": version + 1}).status_code == 200
     recv.got.clear()
     deliver(mod)
-    assert recv.texts() == [f"@{h['reviewer2']['handle']} reopened the review of NOTIF-PLATE-1.pdf"]
-    assert recv.got[0][0] == "/services/rev"
+    again = f"@{h['reviewer2']['handle']} reopened the review of NOTIF-PLATE-1.pdf"
+    assert sorted(recv.got[i][0] for i in range(len(recv.got))) == ["/services/lead",
+                                                                    "/services/rev"]
+    assert set(recv.texts()) == {again}
 
 
 def test_team_plugin_off_and_personal_opt_out(plugin, mod, recv, as_role, users, team_id,
