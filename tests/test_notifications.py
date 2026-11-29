@@ -200,14 +200,17 @@ def test_messages_for_core_events(plugin, mod, recv, as_role, users, team_id, up
 
 
 def test_team_plugin_off_and_personal_opt_out(plugin, mod, recv, as_role, users, team_id,
-                                              upload_pdf):
+                                              upload_pdf, request):
     rev, lead, rev2 = as_role("reviewer"), as_role("lead"), as_role("reviewer2")
     add(lead, recv.base + "/services/team", team=team_id)
     ch2 = add(rev2, recv.base + "/services/rev2")
-    # the lead turns the plugin off for the team: no team message
-    assert lead.put(f"/api/teams/{team_id}/plugins/notifications", headers=H,
-                    json={"on": False}).status_code == 200
-    # reviewer2 keeps it for themselves (own choice beats the team)
+    # not on by default for all users, and the team has no default: no team message
+    admin = as_role("admin")
+    assert admin.patch("/api/admin/plugins/notifications", headers=H,
+                       json={"default_on": False}).status_code == 200
+    request.addfinalizer(lambda: admin.patch("/api/admin/plugins/notifications", headers=H,
+                                             json={"default_on": None}))
+    # reviewer2 turns it on for themselves
     assert rev2.put("/api/account/plugins/notifications", headers=H,
                     json={"on": True}).status_code == 200
     doc = upload_pdf(rev, "NOTIF-OFF.pdf")
