@@ -7,8 +7,8 @@ README.md.
 ## Where this runs
 - A **git submodule** of Inspector at `plugins/notifications/`. Run every
   command from the **Inspector root** (`../..`).
-- API reference: Inspector `docs/plugins.md`. Repository rules:
-  `docs/plan-plugin-submodules.md`.
+- API reference: Inspector `docs/plugins.md`. Repository rules (README/CLAUDE.md
+  sections, workflow): `docs/plugins.md`, "A plugin's repository".
 
 ## Layout
 | File | What |
