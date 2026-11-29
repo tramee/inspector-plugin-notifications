@@ -30,6 +30,9 @@ submodule at `plugins/notifications/`.
   team or a member. A team channel works while
   the plugin is on for that team: on by default for the team, or for all users.
 - **Rules:**
+  - Every message starts with the file name ("PLATE-220.pdf: review completed
+    by @j.doe"). Webhooks can't post in threads, so search or filter the chat
+    on a file name to see all its messages.
   - You are never notified of your own action.
   - Mentions wait (60 s by default) and are grouped per person and file. They
     are dropped if the file was opened in the meantime.

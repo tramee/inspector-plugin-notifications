@@ -124,7 +124,7 @@ with sync_playwright() as p:
     jd.keyboard.press("Enter")
     expect(jd.locator("#save-state")).to_have_text("Saved", timeout=15000)
     body = wait_for("/services/T1/B1/bsecond")
-    assert body["text"] == "@j.doe mentioned you in A4_grid_test.pdf", body["text"]
+    assert body["text"] == "A4_grid_test.pdf: @j.doe mentioned you", body["text"]
     assert "/review/" in json.dumps(body["blocks"])                     # link to the review
     assert SECRET not in json.dumps(body)
     print("mention -> message OK:", body["text"])

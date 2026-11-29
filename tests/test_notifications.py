@@ -175,8 +175,10 @@ def test_messages_for_core_events(plugin, mod, recv, as_role, users, team_id, up
     assert r.status_code == 200, r.text
     deliver(mod)
     h = users
-    assert recv.texts("/services/rev2") == [f"@{h['lead']['handle']} assigned NOTIF-PLATE-1.pdf to you"]
-    assert recv.texts("/services/team") == [f"@{h['reviewer']['handle']} uploaded NOTIF-PLATE-1.pdf"]
+    assert recv.texts("/services/rev2") == [
+        f"NOTIF-PLATE-1.pdf: @{h['lead']['handle']} assigned it to you"]
+    assert recv.texts("/services/team") == [
+        f"NOTIF-PLATE-1.pdf: uploaded by @{h['reviewer']['handle']}"]
     assert recv.texts("/services/rev") == []                 # own upload
     # reviewer2 completes: the uploader, the requester (lead) and the team hear it,
     # not reviewer2
@@ -185,7 +187,7 @@ def test_messages_for_core_events(plugin, mod, recv, as_role, users, team_id, up
                      json={"version": version}).status_code == 200
     recv.got.clear()
     deliver(mod)
-    done = f"@{h['reviewer2']['handle']} completed the review of NOTIF-PLATE-1.pdf"
+    done = f"NOTIF-PLATE-1.pdf: review completed by @{h['reviewer2']['handle']}"
     assert recv.texts("/services/rev") == [done]
     assert recv.texts("/services/team") == [done]
     assert recv.texts("/services/lead") == [done]
@@ -198,7 +200,7 @@ def test_messages_for_core_events(plugin, mod, recv, as_role, users, team_id, up
                      json={"version": version + 1}).status_code == 200
     recv.got.clear()
     deliver(mod)
-    again = f"@{h['reviewer2']['handle']} reopened the review of NOTIF-PLATE-1.pdf"
+    again = f"NOTIF-PLATE-1.pdf: review reopened by @{h['reviewer2']['handle']}"
     assert sorted(recv.got[i][0] for i in range(len(recv.got))) == ["/services/lead",
                                                                     "/services/rev"]
     assert set(recv.texts()) == {again}
@@ -245,8 +247,8 @@ def test_mentions_grouped_and_dropped_when_seen(plugin, mod, recv, as_role, user
     now = time.time()
     assert mod.notify.deliver(now=now)["ok"] == 0                 # waits 60 s
     deliver(mod, now=now + 61)
-    assert recv.texts() == [f"@{users['reviewer']['handle']} and @{users['lead']['handle']} "
-                            "mentioned you in NOTIF-MENTION.pdf"]
+    assert recv.texts() == [f"NOTIF-MENTION.pdf: @{users['reviewer']['handle']} and "
+                            f"@{users['lead']['handle']} mentioned you"]
     # seen before the delay: nothing
     doc2 = upload_pdf(rev, "NOTIF-SEEN.pdf")
     save_review(rev, doc2["id"], f"@{h2} {SECRET}")
@@ -385,7 +387,8 @@ def test_shared_tags_people_in_teams(plugin, mod, recv, as_role, users, team_id,
     deliver(mod)
     assert [p for p, _ in recv.got] == ["/workflows/viewer"]
     card = recv.got[0][1]["attachments"][0]["content"]
-    title = f"@{h['reviewer']['handle']} shared NOTIF-SHARE-1.pdf with @{h['viewer']['handle']}"
+    title = (f"NOTIF-SHARE-1.pdf: shared with @{h['viewer']['handle']} "
+             f"by @{h['reviewer']['handle']}")
     assert card["body"][0]["text"] == title.replace("_", "\\_")
     assert card["msteams"]["entities"] == [{
         "type": "mention", "text": f"<at>{h['viewer']['handle']}</at>",
@@ -402,7 +405,8 @@ def test_shared_tags_people_in_teams(plugin, mod, recv, as_role, users, team_id,
     assert sorted(p for p, _ in recv.got) == ["/workflows/rev", "/workflows/team"]
     for _, body in recv.got:
         content = body["attachments"][0]["content"]
-        assert content["body"][0]["text"].endswith("with team Plugin team")
+        assert content["body"][0]["text"].startswith("NOTIF-SHARE-2.pdf: shared with team "
+                                                     "Plugin team by @")
         assert "msteams" not in content
     # the lead asks reviewer to review doc2; reviewer completes: the lead is tagged
     assert lead.put(f"/api/documents/{doc2['id']}/assignee", headers=H,
@@ -428,3 +432,12 @@ def test_migration_adds_shared_to_old_channels(plugin, mod):
             "SELECT events FROM p_notifications_channel ORDER BY id")]
         conn.execute("DELETE FROM p_notifications_channel")
     assert rows == [["mention", "shared"], ["mention", "shared"]]
+
+
+def test_title_starts_with_the_file_name(plugin, mod):
+    """A chat search on the file name gathers its messages: the name comes
+    first, cut so that the event always fits in the 150-character title."""
+    assert mod.notify._title("PLATE.pdf", "released by @a") == "PLATE.pdf: released by @a"
+    long = mod.notify._title("N" * 200, "review completed by @someone.long")
+    assert long.startswith("N" * 89 + "…: ") and long.endswith("by @someone.long")
+    assert len(long) <= 150

@@ -271,6 +271,17 @@ def _record_result(cid, res):
 
 # ---------- events -> messages ----------
 
+NAME_MAX = 90           # of the 150 characters of a title: the event always fits
+
+
+def _title(name, text):
+    """"<file name>: <what happened>". The name comes first, so a chat search
+    or filter on it gathers a file's messages (webhooks can't post in threads)."""
+    if len(name) > NAME_MAX:
+        name = name[:NAME_MAX - 1] + "…"
+    return f"{name}: {text}"
+
+
 def _handle(user_id):
     u = CTX.users.get(user_id) if user_id else None
     return f"@{u['handle']}" if u else "someone"
@@ -368,7 +379,8 @@ def on_event(ev):
     if event == "assignee.changed":
         if ev.get("assignee"):
             n = queue(users=[ev["assignee"]], personal_event="assigned", actor=actor,
-                      message={"title": f"{who} assigned {name} to you", "doc": doc_id,
+                      message={"title": _title(name, f"{who} assigned it to you"),
+                               "doc": doc_id,
                                "mentions": _tags([ev["assignee"]])})
             CTX.log("queued", event="assigned", n=n)
         return
@@ -376,27 +388,30 @@ def on_event(ev):
         return _shared(ev, doc, who)
     if event == "document.created":
         _activity(ev, "uploaded")
-        msg = {"title": f"{who} uploaded {name}", "doc": doc_id}
+        msg = {"title": _title(name, f"uploaded by {who}"), "doc": doc_id}
         args = dict(teams=_teams_of(owners), team_event="uploaded")
     elif event == "version.created":
         _activity(ev, "version")
-        msg = {"title": f"{who} uploaded version {doc['version']} of {name}", "doc": doc_id}
+        msg = {"title": _title(name, f"version {doc['version']} uploaded by {who}"),
+               "doc": doc_id}
         args = dict(users=concerned, personal_event="version",
                     teams=_teams_of(owners), team_event="version")
     elif event == "review.completed":
         _activity(ev, "completed")
         requester = doc.get("assigned_by")
-        msg = {"title": f"{who} completed the review of {name}", "doc": doc_id, "color": "good",
+        msg = {"title": _title(name, f"review completed by {who}"), "doc": doc_id,
+               "color": "good",
                "mentions": _tags([requester] if requester and requester != actor else [])}
         args = dict(users=asked, personal_event="completed",
                     teams=_teams_of(concerned), team_event="completed")
     elif event == "review.reopened":
         _activity(ev, "reopened")
-        msg = {"title": f"{who} reopened the review of {name}", "doc": doc_id, "color": "warn"}
+        msg = {"title": _title(name, f"review reopened by {who}"), "doc": doc_id,
+               "color": "warn"}
         args = dict(users=asked, personal_event="reopened")
     elif event == "document.released":
         _activity(ev, "released")
-        msg = {"title": f"{who} released {name}", "doc": doc_id, "color": "good"}
+        msg = {"title": _title(name, f"released by {who}"), "doc": doc_id, "color": "good"}
         args = dict(users=owners, personal_event="released",
                     teams=_teams_of(concerned), team_event="released")
     else:
@@ -413,7 +428,7 @@ def _shared(ev, doc, who):
     teams = [t for t in ev.get("teams") or () if CTX.users.team(t)]
     names = [_handle(u) for u in users] + [f"team {CTX.users.team(t)['name']}" for t in teams]
     members = [m["id"] for t in teams for m in CTX.users.members(t)]
-    msg = {"title": f"{who} shared {doc['name']} with {', '.join(names) or 'you'}",
+    msg = {"title": _title(doc["name"], f"shared with {', '.join(names) or 'you'} by {who}"),
            "doc": ev["doc_id"], "mentions": _tags(users)}
     n = queue(users=users + members, personal_event="shared",
               teams=teams + _teams_of(users), team_event="shared",
@@ -445,7 +460,7 @@ def _mention_title(actors, name):
     names = [_handle(a) for a in dict.fromkeys(actors)]
     who = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
     times = f" {len(actors)} times" if len(names) == 1 and len(actors) > 1 else ""
-    return f"{who} mentioned you{times} in {name}"
+    return _title(name, f"{who} mentioned you{times}")
 
 
 def flush_mentions(now=None):
