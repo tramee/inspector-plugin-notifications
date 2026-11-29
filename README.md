@@ -1,11 +1,13 @@
 # Chat notifications: an Inspector plugin
 
-Messages in Slack, Discord or Microsoft Teams when you are mentioned or
-assigned and when your files move on, plus a **daily digest**. Leads can link a
+Messages in Slack, Discord or Microsoft Teams when you are mentioned,
+assigned or a file is shared with you, and when your files move on, plus a
+**daily digest**. Leads can link a
 team channel. Messages carry the document name and a link, never its content
 or comments.
 
-Requires Inspector with plugin API **1**. Built in: Inspector includes it as a
+Requires Inspector with plugin API **1**, with file sharing (event
+`document.shared`) and `ctx.outbound` mentions (2026-11-29 or later). Built in: Inspector includes it as a
 submodule at `plugins/notifications/`.
 
 ## 1. What it does
@@ -16,21 +18,27 @@ submodule at `plugins/notifications/`.
     Microsoft Teams Workflow ("Post to a channel when a webhook request is
     received"). The type is detected from the URL.
   - Pick the events: mentioned, assigned, new version, review completed,
-    reopened, released. "Completed" and "reopened" reach the uploaders and
-    the person who requested the review (who assigned it). You can also turn
-    on the **daily digest**.
+    reopened, released, shared with me (or my team). "Completed" and
+    "reopened" reach the uploaders and the person who requested the review
+    (who assigned it). You can also turn on the **daily digest**.
   - **Send test** checks the link.
   - Up to 5 channels per owner. The URL is shown masked; to change it, paste a
     new one.
 - **Team channels:** on the **Team** page, leads link channels for the teams
   they lead. Events: a member uploads a file or a new version, a member's
-  review is completed, a member's file is released. A team channel works while
+  review is completed, a member's file is released, a file is shared with the
+  team or a member. A team channel works while
   the plugin is on for that team: on by default for the team, or for all users.
 - **Rules:**
   - You are never notified of your own action.
   - Mentions wait (60 s by default) and are grouped per person and file. They
     are dropped if the file was opened in the meantime.
   - The same webhook linked by several teams gets a message once.
+  - **Tags (Microsoft Teams):** the person a file is shared with, the
+    assignee, and the requester of a completed review are tagged
+    (`<at>handle</at>`). Teams identifies them by their Inspector email,
+    which must be their Microsoft 365 sign-in name. Slack and Discord show
+    the @handle as text only.
 - **Daily digest** (one message, only when it has something to say, once a
   day), with these sections:
   - **To review**: oldest first, with the age;

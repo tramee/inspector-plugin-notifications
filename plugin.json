@@ -1,9 +1,9 @@
 {
   "id": "notifications",
   "name": "Chat notifications",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "api": 1,
-  "description": "Messages in Slack, Discord or Microsoft Teams when you are mentioned or assigned and when your files move on, plus a daily digest. Leads can link a team channel. Messages carry the document name and a link, never its content or comments.",
+  "description": "Messages in Slack, Discord or Microsoft Teams when you are mentioned, assigned or a file is shared with you, and when your files move on, plus a daily digest. Leads can link a team channel. Messages carry the document name and a link, never its content or comments.",
   "author": "Inspector",
   "default": "on",
   "owner": null,

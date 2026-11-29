@@ -7,6 +7,7 @@ excerpts), checklist answers, marks or anything read from the files.
 """
 
 import json
+import re
 import time
 
 CTX = None
@@ -19,13 +20,16 @@ PERSONAL = {
     "completed": "Review of my file, or one I requested, completed",
     "reopened": "Review of my file, or one I requested, reopened",
     "released": "My file released",
+    "shared": "A file is shared with me or my team",
 }
 TEAM = {
     "uploaded": "A member uploads a new file",
     "version": "New version of a member's file",
     "completed": "Review of a member's file completed",
     "released": "A member's file released",
+    "shared": "A file is shared with the team or a member",
 }
+MAX_TAGS = 20                           # people tagged in one message (Teams)
 MAX_CHANNELS = 5
 MAX_LABEL = 60
 BACKOFF_S = (60, 300, 1800, 7200)       # after attempt 1, 2, 3, 4; then give up
@@ -99,6 +103,9 @@ MIGRATIONS = [
            day      TEXT NOT NULL,
            items    INTEGER NOT NULL DEFAULT 0,
            PRIMARY KEY (user_id, day))""",
+    # 2: the "shared" event, on for every existing channel (as for a new one)
+    """UPDATE p_notifications_channel SET events = json_insert(events, '$[#]', 'shared')
+       WHERE NOT EXISTS (SELECT 1 FROM json_each(events) WHERE value = 'shared')""",
 ]
 
 
@@ -269,6 +276,19 @@ def _handle(user_id):
     return f"@{u['handle']}" if u else "someone"
 
 
+def _tag(user_id):
+    """{"name", "email"} to tag the user (Microsoft Teams: the email is their
+    sign-in name), or None."""
+    u = CTX.users.get(user_id) if user_id else None
+    if not u or not u["active"] or not re.fullmatch(r"[\w.\- ]{1,64}", u["handle"] or ""):
+        return None
+    return {"name": u["handle"], "email": u["email"]}
+
+
+def _tags(user_ids):
+    return [t for t in (_tag(u) for u in dict.fromkeys(user_ids)) if t][:MAX_TAGS]
+
+
 def _personal_channels(conn, user_id, event):
     return [r for r in conn.execute(
         "SELECT * FROM p_notifications_channel WHERE owner_kind = 'user' AND owner_id = ? "
@@ -348,9 +368,12 @@ def on_event(ev):
     if event == "assignee.changed":
         if ev.get("assignee"):
             n = queue(users=[ev["assignee"]], personal_event="assigned", actor=actor,
-                      message={"title": f"{who} assigned {name} to you", "doc": doc_id})
+                      message={"title": f"{who} assigned {name} to you", "doc": doc_id,
+                               "mentions": _tags([ev["assignee"]])})
             CTX.log("queued", event="assigned", n=n)
         return
+    if event == "document.shared":
+        return _shared(ev, doc, who)
     if event == "document.created":
         _activity(ev, "uploaded")
         msg = {"title": f"{who} uploaded {name}", "doc": doc_id}
@@ -362,7 +385,9 @@ def on_event(ev):
                     teams=_teams_of(owners), team_event="version")
     elif event == "review.completed":
         _activity(ev, "completed")
-        msg = {"title": f"{who} completed the review of {name}", "doc": doc_id, "color": "good"}
+        requester = doc.get("assigned_by")
+        msg = {"title": f"{who} completed the review of {name}", "doc": doc_id, "color": "good",
+               "mentions": _tags([requester] if requester and requester != actor else [])}
         args = dict(users=asked, personal_event="completed",
                     teams=_teams_of(concerned), team_event="completed")
     elif event == "review.reopened":
@@ -380,8 +405,24 @@ def on_event(ev):
     CTX.log("queued", event=event, n=n)
 
 
+def _shared(ev, doc, who):
+    """document.shared: the people it was shared with and the members of the
+    teams (personal "shared"); the channels of those teams and of the people's
+    teams (team "shared"). The people are tagged; a team is named."""
+    users = list(ev.get("users") or ())
+    teams = [t for t in ev.get("teams") or () if CTX.users.team(t)]
+    names = [_handle(u) for u in users] + [f"team {CTX.users.team(t)['name']}" for t in teams]
+    members = [m["id"] for t in teams for m in CTX.users.members(t)]
+    msg = {"title": f"{who} shared {doc['name']} with {', '.join(names) or 'you'}",
+           "doc": ev["doc_id"], "mentions": _tags(users)}
+    n = queue(users=users + members, personal_event="shared",
+              teams=teams + _teams_of(users), team_event="shared",
+              actor=ev.get("actor"), message=msg)
+    CTX.log("queued", event="document.shared", n=n)
+
+
 EVENTS = ("mention.created", "assignee.changed", "document.created", "version.created",
-          "review.completed", "review.reopened", "document.released")
+          "review.completed", "review.reopened", "document.released", "document.shared")
 
 
 # ---------- mentions: wait, group, drop when seen ----------

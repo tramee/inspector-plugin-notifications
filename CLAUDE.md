@@ -29,7 +29,9 @@ README.md.
   is a security alert (`plugin.egress`), and in tests it raises.
 - **Message content:** an event, @handles, document names, and links (`doc=`
   ids). Never comments, OK/NOK results, marks or file content. A UI test
-  checks that a comment's secret text never reaches the receiver.
+  checks that a comment's secret text never reaches the receiver. Tags
+  (`mentions`, Teams only) are built by `notify._tags` from user ids, never
+  from text.
 - `send` blocks for up to 10 s: call it from jobs only, or from the "Send test"
   route.
 - The webhook URL is stored, but only ever returned **masked**. Never log it.

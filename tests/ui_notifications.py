@@ -136,7 +136,7 @@ with sync_playwright() as p:
     card.locator(".nt-new-url").fill(HOOK + "/api/webhooks/42/team")
     card.locator(".nt-add button[type=submit]").click()
     expect(card.locator(".nt-row .nt-kind")).to_have_text("Discord")
-    expect(card.locator(".nt-row input[data-event]")).to_have_count(4)
+    expect(card.locator(".nt-row input[data-event]")).to_have_count(5)
     expect(card.locator(".nt-digest")).to_have_count(0)                  # no digest for teams
     jd.screenshot(path=f"{S}/notif_team.png")
     card.locator(".nt-test").click()

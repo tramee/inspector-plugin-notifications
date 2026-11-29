@@ -364,3 +364,67 @@ def test_purge_forgets_deleted_documents(plugin, mod, recv, as_role, users, uplo
         assert conn.execute("SELECT COUNT(*) FROM p_notifications_mention").fetchone()[0] == 0
         assert conn.execute("SELECT COUNT(*) FROM p_notifications_activity WHERE document_id = ?",
                             (doc["id"],)).fetchone()[0] == 0
+
+
+def test_shared_tags_people_in_teams(plugin, mod, recv, as_role, users, team_id, upload_pdf):
+    """document.shared: the person (tagged in Microsoft Teams) and their teams'
+    channels; a share with a team reaches its members and its channel; never the
+    actor. The requester is tagged when a review is completed."""
+    rev, viewer, lead, adm = (as_role(r) for r in ("reviewer", "viewer", "lead", "admin"))
+    add(viewer, recv.base + "/workflows/viewer")            # Teams format (not /services/)
+    add(rev, recv.base + "/workflows/rev")
+    add(lead, recv.base + "/workflows/team", team=team_id)
+    h = users
+    # reviewer shares their file with the viewer (no team): the viewer only
+    doc = upload_pdf(rev, "NOTIF-SHARE-1.pdf")
+    deliver(mod)
+    recv.got.clear()
+    r = rev.post(f"/api/documents/{doc['id']}/shares", headers=H,
+                 json={"users": [h["viewer"]["id"]]})
+    assert r.status_code == 200, r.text
+    deliver(mod)
+    assert [p for p, _ in recv.got] == ["/workflows/viewer"]
+    card = recv.got[0][1]["attachments"][0]["content"]
+    title = f"@{h['reviewer']['handle']} shared NOTIF-SHARE-1.pdf with @{h['viewer']['handle']}"
+    assert card["body"][0]["text"] == title.replace("_", "\\_")
+    assert card["msteams"]["entities"] == [{
+        "type": "mention", "text": f"<at>{h['viewer']['handle']}</at>",
+        "mentioned": {"id": h["viewer"]["email"], "name": h["viewer"]["handle"]}}]
+    # the admin (no team) shares a file with the team: members + team channel,
+    # nobody tagged; sharing it again sends nothing
+    doc2 = upload_pdf(adm, "NOTIF-SHARE-2.pdf")
+    deliver(mod)
+    recv.got.clear()
+    url = f"/api/documents/{doc2['id']}/shares"
+    assert adm.post(url, headers=H, json={"teams": [team_id]}).status_code == 200
+    assert adm.post(url, headers=H, json={"teams": [team_id]}).json()["added"]["teams"] == []
+    deliver(mod)
+    assert sorted(p for p, _ in recv.got) == ["/workflows/rev", "/workflows/team"]
+    for _, body in recv.got:
+        content = body["attachments"][0]["content"]
+        assert content["body"][0]["text"].endswith("with team Plugin team")
+        assert "msteams" not in content
+    # the lead asks reviewer to review doc2; reviewer completes: the lead is tagged
+    assert lead.put(f"/api/documents/{doc2['id']}/assignee", headers=H,
+                    json={"user_id": h["reviewer"]["id"]}).status_code == 200
+    version = save_review(rev, doc2["id"])
+    assert rev.post(f"/api/documents/{doc2['id']}/complete", headers=H,
+                    json={"version": version}).status_code == 200
+    recv.got.clear()
+    deliver(mod)
+    team_msg = dict(recv.got)["/workflows/team"]["attachments"][0]["content"]
+    assert team_msg["msteams"]["entities"][0]["mentioned"]["id"] == h["lead"]["email"]
+
+
+def test_migration_adds_shared_to_old_channels(plugin, mod):
+    """Migration 2: channels made before "shared" existed get it."""
+    with db.session() as conn:
+        conn.execute("INSERT INTO p_notifications_channel (owner_kind, owner_id, kind, url, "
+                     "events, created_at) VALUES ('user', 1, 'slack', 'https://x', "
+                     "'[\"mention\"]', 'n'), ('user', 1, 'slack', 'https://y', "
+                     "'[\"mention\", \"shared\"]', 'n')")
+        conn.execute(mod.notify.MIGRATIONS[1])
+        rows = [json.loads(r[0]) for r in conn.execute(
+            "SELECT events FROM p_notifications_channel ORDER BY id")]
+        conn.execute("DELETE FROM p_notifications_channel")
+    assert rows == [["mention", "shared"], ["mention", "shared"]]
